@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lowcountry Trails</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#1b231f">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{--bg:#1b231f;--panel:#25302a;--line:#38463e;--ink:#e9eee8;--dim:#9fb0a4;--acc:#f0b429;--hard:#e4572e;--mod:#f0b429;--easy:#7fb069}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#map{position:absolute;inset:0;background:#2b3631}
+.leaflet-container{font:inherit}
+#bar{position:absolute;z-index:1000;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;display:flex;flex-direction:column;gap:8px}
+button,select,input,textarea{font:inherit;color:inherit}
+.fab{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;cursor:pointer;font-size:20px}
+.fab.on{background:var(--acc);color:#1b231f}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,li:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#sheet{position:absolute;z-index:1000;left:0;right:0;bottom:0;max-height:55%;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom,0px);transition:transform .2s}
+#sheet.min{transform:translateY(calc(100% - 52px - env(safe-area-inset-bottom,0px)))}
+#grab{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;cursor:pointer;min-height:52px}
+#grab b{font-size:16px}
+#grab span{color:var(--dim);font-size:13px}
+#filters{display:flex;gap:8px;padding:0 12px 8px;flex-wrap:wrap;align-items:center}
+#filters input[type=search],#filters select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#filters input[type=search]{flex:1;min-width:120px}
+#filters label{color:var(--dim);font-size:13px;display:flex;gap:6px;align-items:center}
+ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+li{padding:10px 16px;border-top:1px solid var(--line);cursor:pointer;display:flex;gap:10px;align-items:center}
+li:hover,li.sel{background:#2f3d35}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.d3{background:var(--hard)}.d2{background:var(--mod)}.d1{background:var(--easy)}
+li .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+li .m{color:var(--dim);font-size:13px;white-space:nowrap}
+.empty{padding:20px 16px;color:var(--dim)}
+#detail{padding:12px 16px;border-top:1px solid var(--line);overflow:auto}
+#detail h2{margin:0 0 4px;font-size:18px}
+#detail .tags{color:var(--dim);font-size:13px;margin-bottom:8px}
+#detail textarea{width:100%;min-height:70px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.btn{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.btn.pri{background:var(--acc);color:#1b231f;border-color:var(--acc);font-weight:600}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:min(440px,92vw);width:100%;padding:18px}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 6px}
+dialog p{color:var(--dim);margin:6px 0 12px;font-size:13.5px}
+dialog input[type=text]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+dialog section{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+#toast{position:absolute;z-index:2000;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);background:var(--ink);color:#1b231f;padding:9px 14px;border-radius:10px;max-width:88vw;display:none;font-size:14px}
+.leaflet-control-attribution{font-size:10px}
+@media (prefers-reduced-motion:reduce){#sheet{transition:none}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="bar">
+  <button class="fab" id="bLoc" aria-label="Show my location" title="My location">◎</button>
+  <button class="fab" id="bMenu" aria-label="Data and offline maps" title="Data and offline maps">☰</button>
+</div>
+<div id="toast" role="status"></div>
+
+<div id="sheet">
+  <div id="grab" role="button" tabindex="0" aria-label="Toggle trail list"><b id="count">Trails</b><span id="status"></span></div>
+  <div id="filters">
+    <input type="search" id="q" placeholder="Search trails" aria-label="Search trails">
+    <select id="fd" aria-label="Difficulty"><option value="1">All levels</option><option value="2">Moderate and up</option><option value="3">Hard only</option></select>
+    <label><input type="checkbox" id="fl" checked> Hide under 0.5 km</label>
+  </div>
+  <div id="detail" hidden></div>
+  <ul id="list"></ul>
+</div>
+
+<dialog id="dlg">
+  <h3>Data and offline maps</h3>
+  <p>Do both steps once on Wi-Fi. After that the app works with no signal.</p>
+  <section style="border:0;padding:0;margin:0">
+    <b>1. Trails</b>
+    <p id="dataInfo"></p>
+    <div class="row"><button class="btn pri" id="bFetch">Download trails for Charleston to Wilmington</button></div>
+    <div class="row"><button class="btn" id="bGpx">Import GPX file</button><input type="file" id="gpx" accept=".gpx,.xml" multiple hidden></div>
+  </section>
+  <section>
+    <b>2. Map tiles</b>
+    <p>Saves the base map for the whole region. Keep the zoom modest; tile servers limit bulk use.</p>
+    <div class="row"><label>Most detailed zoom <select id="zmax" class="btn"><option>11</option><option selected>12</option><option>13</option></select></label></div>
+    <div class="row"><button class="btn pri" id="bTiles">Save map for offline</button></div>
+    <label for="turl" style="font-size:13px;color:var(--dim)">Tile URL (change to use your own tile source)</label>
+    <input type="text" id="turl">
+  </section>
+  <div class="row" style="margin-top:14px"><button class="btn" id="bClose">Close</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const BBOX=[32.55,-80.35,34.40,-77.70]; // south, west, north, east: Charleston to Wilmington
+const $=s=>document.querySelector(s);
+const store={get:(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Storage is full. Export or delete something.')}}};
+let notes=store.get('notes',{}), mine=store.get('mine',[]);
+let tileUrl=store.get('tileUrl','https://a.tile.opentopomap.org/{z}/{x}/{y}.png');
+let trails=[], byId=new Map(), sel=null, me=null, watching=false, meMarker=null, meRing=null;
+let toastT;
+function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);if(ms)toastT=setTimeout(()=>t.style.display='none',ms)}
+
+/* map */
+const map=L.map('map',{zoomControl:false,renderer:L.canvas({padding:.5})}).fitBounds([[BBOX[0],BBOX[1]],[BBOX[2],BBOX[3]]]);
+L.control.zoom({position:'topright'}).addTo(map);
+let base;
+function setBase(){if(base)base.remove();base=L.tileLayer(tileUrl,{maxZoom:17,attribution:'© OpenStreetMap contributors, SRTM | © OpenTopoMap'}).addTo(map);base.bringToBack()}
+setBase();
+const group=L.layerGroup().addTo(map);
+const COL={1:'#7fb069',2:'#f0b429',3:'#e4572e'}, LBL={1:'Easy',2:'Moderate',3:'Hard'};
+
+/* trail data */
+function km(g){let d=0;for(let i=1;i<g.length;i++)d+=map.distance(g[i-1],g[i]);return d/1000}
+function level(t){
+  if(t['4wd_only']==='yes'||/^(very_bad|horrible|impassable)$/.test(t.smoothness||'')||t.tracktype==='grade5')return 3;
+  if(t.tracktype==='grade4'||t.smoothness==='bad'||/sand|mud/.test(t.surface||''))return 2;
+  return 1}
+async function load(){
+  let osm=[];
+  try{const r=await (await caches.open('data')).match('osm.json');if(r)osm=await r.json()}catch(e){}
+  trails=osm.map(w=>({id:'w'+w.id,name:w.tags.name||'Unnamed track',g:w.g,tags:w.tags,src:'OSM',lvl:level(w.tags),km:km(w.g)}));
+  mine.forEach(m=>trails.push({id:m.id,name:m.name,g:m.g,tags:{},src:'Mine',lvl:m.lvl||2,km:km(m.g)}));
+  byId=new Map(trails.map(t=>[t.id,t]));
+  group.clearLayers();
+  trails.forEach(t=>{
+    t.line=L.polyline(t.g,{color:COL[t.lvl],weight:3,opacity:.9}).on('click',()=>select(t.id,true)).addTo(group)});
+  $('#dataInfo').textContent=osm.length||mine.length?`${osm.length} trails from OpenStreetMap, ${mine.length} of your own tracks.`:'No trails saved yet.';
+  render()}
+
+/* list */
+function render(){
+  const q=$('#q').value.trim().toLowerCase(), minL=+$('#fd').value, hide=$('#fl').checked;
+  let rows=trails.filter(t=>t.lvl>=minL&&(!hide||t.km>=.5||t.src==='Mine')&&(!q||(t.name+' '+JSON.stringify(t.tags)).toLowerCase().includes(q)));
+  rows.forEach(t=>{const c=t.g[0];t.dist=me?map.distance(me,c)/1000:null});
+  rows.sort((a,b)=>me?a.dist-b.dist:b.km-a.km);
+  const shown=rows.slice(0,150);
+  trails.forEach(t=>{const on=rows.includes(t);if(on&&!group.hasLayer(t.line))group.addLayer(t.line);if(!on&&group.hasLayer(t.line))group.removeLayer(t.line)});
+  $('#count').textContent=`${rows.length} trail${rows.length===1?'':'s'}`;
+  $('#status').textContent=navigator.onLine?'Online':'Offline';
+  const ul=$('#list');ul.innerHTML='';
+  if(!shown.length){ul.innerHTML=`<div class="empty">${trails.length?'No trails match these filters.':'Open the menu (☰) and download trails to get started.'}</div>`;return}
+  shown.forEach(t=>{
+    const li=document.createElement('li');li.tabIndex=0;li.dataset.id=t.id;if(t.id===sel)li.className='sel';
+    li.innerHTML=`<span class="dot d${t.lvl}" title="${LBL[t.lvl]}"></span><span class="n"></span><span class="m">${t.km.toFixed(1)} km${t.dist!=null?' · '+t.dist.toFixed(0)+' away':''}</span>`;
+    li.querySelector('.n').textContent=(notes[t.id]?.done?'✓ ':'')+t.name;
+    li.onclick=()=>select(t.id,true);li.onkeydown=e=>{if(e.key==='Enter')select(t.id,true)};
+    ul.appendChild(li)})}
+
+function select(id,fit){
+  const prev=byId.get(sel);if(prev)prev.line.setStyle({weight:3,color:COL[prev.lvl]});
+  sel=id;const t=byId.get(id);if(!t)return;
+  t.line.setStyle({weight:7,color:'#fff'}).bringToFront();
+  if(fit)map.fitBounds(t.line.getBounds(),{padding:[40,40],maxZoom:15});
+  const n=notes[id]||{},tg=t.tags,d=$('#detail');d.hidden=false;
+  const bits=[LBL[t.lvl],t.km.toFixed(1)+' km',tg.surface&&'surface: '+tg.surface,tg.tracktype&&tg.tracktype,tg.smoothness&&'smoothness: '+tg.smoothness,tg.access&&'access: '+tg.access,tg.motor_vehicle&&'motor vehicle: '+tg.motor_vehicle].filter(Boolean).join(', ');
+  d.innerHTML=`<h2></h2><div class="tags"></div>
+   <div class="row"><label><input type="checkbox" id="done"> Driven it</label>
+   <label>Rating <select id="rate" class="btn"><option value="">–</option>${[1,2,3,4,5].map(i=>`<option>${i}</option>`).join('')}</select></label>
+   <button class="btn" id="dClose">Close</button>${t.src==='Mine'?'<button class="btn" id="dDel">Delete</button>':''}</div>
+   <textarea id="note" placeholder="Notes: gates, washouts, conditions, tire pressure"></textarea>`;
+  d.querySelector('h2').textContent=t.name;d.querySelector('.tags').textContent=bits;
+  $('#done').checked=!!n.done;$('#rate').value=n.rate||'';$('#note').value=n.text||'';
+  const save=()=>{notes[id]={done:$('#done').checked,rate:$('#rate').value,text:$('#note').value};store.set('notes',notes)};
+  ['#done','#rate'].forEach(s=>$(s).onchange=()=>{save();render()});$('#note').oninput=save;
+  $('#dClose').onclick=()=>{d.hidden=true;t.line.setStyle({weight:3,color:COL[t.lvl]});sel=null;render()};
+  if($('#dDel'))$('#dDel').onclick=()=>{if(confirm('Delete this track?')){mine=mine.filter(m=>m.id!==id);store.set('mine',mine);d.hidden=true;sel=null;load()}};
+  document.querySelectorAll('#list li').forEach(li=>li.classList.toggle('sel',li.dataset.id===id))}
+
+/* downloading trails from OpenStreetMap (Overpass) */
+async function fetchTrails(){
+  const b=BBOX.join(',');
+  const q=`[out:json][timeout:180];(
+   way["highway"="track"]["4wd_only"="yes"](${b});
+   way["highway"="track"]["tracktype"~"^grade[45]$"](${b});
+   way["highway"~"^(track|path|unclassified)$"]["smoothness"~"bad|horrible|impassable"](${b});
+   way["highway"="track"]["surface"~"sand|mud"](${b});
+   way["highway"~"^(track|path)$"]["motor_vehicle"~"^(yes|permissive|designated)$"](${b});
+  );out tags geom;`;
+  const hosts=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+  toast('Downloading trails. This can take a minute.',0);
+  for(const h of hosts){
+    try{
+      const r=await fetch(h,{method:'POST',body:'data='+encodeURIComponent(q)});
+      if(!r.ok)throw new Error(r.status);
+      const j=await r.json();
+      const ways=j.elements.filter(e=>e.type==='way'&&e.geometry).map(e=>({id:e.id,tags:e.tags||{},g:e.geometry.map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5)])}));
+      await (await caches.open('data')).put('osm.json',new Response(JSON.stringify(ways),{headers:{'Content-Type':'application/json'}}));
+      toast(`Saved ${ways.length} trails for offline use.`);await load();return}
+    catch(e){console.warn(h,e)}}
+  toast('Could not reach the trail server. Check your connection and try again.')}
+
+/* downloading map tiles */
+const tx=(lon,z)=>Math.floor((lon+180)/360*2**z);
+const ty=(lat,z)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
+async function saveTiles(){
+  const zmax=+$('#zmax').value, urls=[];
+  for(let z=8;z<=zmax;z++)for(let x=tx(BBOX[1],z);x<=tx(BBOX[3],z);x++)for(let y=ty(BBOX[2],z);y<=ty(BBOX[0],z);y++)
+    urls.push(tileUrl.replace('{z}',z).replace('{x}',x).replace('{y}',y));
+  if(!confirm(`This saves about ${urls.length.toLocaleString()} tiles (roughly ${Math.round(urls.length*.02)} MB). Continue?`))return;
+  const c=await caches.open('tiles');let done=0,fail=0,i=0;
+  const worker=async()=>{while(i<urls.length){const u=urls[i++];
+    try{if(!(await c.match(u))){const r=await fetch(u,{mode:'no-cors'});await c.put(u,r)}}catch(e){fail++}
+    if(++done%25===0)toast(`Saving map: ${Math.round(done/urls.length*100)}%`,0)}};
+  await Promise.all(Array.from({length:4},worker));
+  toast(fail?`Saved the map with ${fail} missing tiles. Run it again to fill the gaps.`:'Map saved for offline use.')}
+
+/* GPX import */
+async function importGpx(files){
+  let n=0;
+  for(const f of files){
+    const x=new DOMParser().parseFromString(await f.text(),'application/xml');
+    const segs=[...x.querySelectorAll('trkseg'),...x.querySelectorAll('rte')];
+    segs.forEach((s,i)=>{
+      const g=[...s.querySelectorAll('trkpt,rtept')].map(p=>[+p.getAttribute('lat'),+p.getAttribute('lon')]).filter(p=>!isNaN(p[0]));
+      if(g.length<2)return;
+      const par=s.closest('trk,rte'),nm=par?.querySelector(':scope > name')?.textContent||f.name.replace(/\.\w+$/,'');
+      mine.push({id:'m'+Date.now()+'_'+n++,name:nm+(segs.length>1?' '+(i+1):''),g,lvl:2})})}
+  store.set('mine',mine);toast(`Imported ${n} track${n===1?'':'s'}.`);await load()}
+
+/* location */
+$('#bLoc').onclick=()=>{
+  if(watching){map.stopLocate();watching=false;$('#bLoc').classList.remove('on');return}
+  watching=true;$('#bLoc').classList.add('on');map.locate({watch:true,enableHighAccuracy:true})};
+let first=true;
+map.on('locationfound',e=>{
+  me=e.latlng;
+  if(!meMarker){meMarker=L.circleMarker(me,{radius:8,color:'#fff',weight:3,fillColor:'#2f80ed',fillOpacity:1}).addTo(map);meRing=L.circle(me,{radius:e.accuracy,color:'#2f80ed',weight:1,fillOpacity:.1}).addTo(map)}
+  else{meMarker.setLatLng(me);meRing.setLatLng(me).setRadius(e.accuracy)}
+  if(first){map.setView(me,12);first=false}render()});
+map.on('locationerror',()=>{toast('Location is unavailable. Check location permission for this site.');watching=false;$('#bLoc').classList.remove('on')});
+
+/* wiring */
+$('#bMenu').onclick=()=>{$('#turl').value=tileUrl;$('#dlg').showModal()};
+$('#bClose').onclick=()=>$('#dlg').close();
+$('#bFetch').onclick=fetchTrails;$('#bTiles').onclick=saveTiles;
+$('#bGpx').onclick=()=>$('#gpx').click();
+$('#gpx').onchange=e=>importGpx(e.target.files);
+$('#turl').onchange=e=>{tileUrl=e.target.value.trim()||tileUrl;store.set('tileUrl',tileUrl);setBase()};
+['q','fd','fl'].forEach(i=>$('#'+i).addEventListener('input',render));
+const tog=()=>$('#sheet').classList.toggle('min');
+$('#grab').onclick=tog;$('#grab').onkeydown=e=>{if(e.key==='Enter')tog()};
+addEventListener('online',render);addEventListener('offline',render);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage?.persist)navigator.storage.persist();
+load();
+</script>
+</body>
+</html>
